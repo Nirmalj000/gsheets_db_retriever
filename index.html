@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Sheets Data Retriever</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- DASHBOARD VIEW -->
+        <section id="dashboardView">
+            <header>
+                <h1>Sheet Dashboard</h1>
+                <p class="subtitle">Manage your Google Sheets for quick access</p>
+            </header>
+
+            <div class="dashboard-grid">
+                <!-- Saved Sheets List -->
+                <div class="saved-sheets-section">
+                    <h2>Your Sheets</h2>
+                    <div id="savedSheetsList" class="sheets-list">
+                        <!-- Dynamic content -->
+                        <div class="empty-state">No saved sheets yet. Add one below!</div>
+                    </div>
+                </div>
+
+                <!-- Add New Sheet Form -->
+                <div class="add-sheet-card">
+                    <h2>Add New Sheet</h2>
+                    <div class="input-group">
+                        <label for="newConfigName">Configuration Name</label>
+                        <input type="text" id="newConfigName" placeholder="e.g. Sales Data">
+                    </div>
+                    <div class="input-group">
+                        <label for="newSheetId">Google Sheet ID</label>
+                        <input type="text" id="newSheetId" placeholder="Sheet ID string">
+                    </div>
+                    <div class="input-group">
+                        <label for="newSheetName">Sheet Page Name (Optional)</label>
+                        <input type="text" id="newSheetName" placeholder="Sheet1">
+                    </div>
+                    <div class="input-group">
+                        <label for="newHeaderRow">Header Row #</label>
+                        <input type="number" id="newHeaderRow" value="1" min="1">
+                    </div>
+                    <button id="saveBackendBtn" class="primary-btn">Save Sheet</button>
+                    <!-- Note: ID changed to avoid conflict with main view buttons -->
+                </div>
+            </div>
+        </section>
+
+        <!-- DATA VIEW (Hidden by default) -->
+        <section id="dataView" class="hidden">
+            <header class="data-header">
+                <button id="backBtn" class="secondary-btn">← Back</button>
+                <div class="header-content">
+                    <h1 id="viewTitle">Sheet Data</h1>
+                    <p class="subtitle" id="viewSubtitle">Fetching data...</p>
+                </div>
+            </header>
+
+            <section class="config-section">
+                <!-- Visible config for live adjustment -->
+                <div class="input-group">
+                    <label for="sheetId">Google Sheet ID</label>
+                    <input type="text" id="sheetId">
+                </div>
+                <div class="input-group">
+                    <label for="sheetName">Sheet Name</label>
+                    <input type="text" id="sheetName">
+                </div>
+                <div class="input-group">
+                    <label for="headerRow">Header Row #</label>
+                    <input type="number" id="headerRow">
+                </div>
+                <button id="fetchBtn" class="primary-btn">Refresh Data</button>
+            </section>
+
+            <section id="filtersSection" class="filters-section hidden">
+                <!-- Dynamic filters will appear here -->
+                <h2>Filters</h2>
+                <div id="filtersContainer" class="filters-grid"></div>
+            </section>
+
+            <section id="dataSection" class="data-section hidden">
+
+                <div class="table-wrapper">
+                    <table id="dataTable">
+                        <thead>
+                            <tr id="tableHeader"></tr>
+                        </thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+                <div id="noResults" class="hidden">No matching records found.</div>
+            </section>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
