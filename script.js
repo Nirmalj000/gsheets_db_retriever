@@ -5,12 +5,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Dashboard Elements
     const savedSheetsList = document.getElementById('savedSheetsList');
-    const saveBackendBtn = document.getElementById('saveBackendBtn');
-    const newConfigName = document.getElementById('newConfigName');
-    const newSheetId = document.getElementById('newSheetId');
-    const newSheetName = document.getElementById('newSheetName');
-    const newHeaderRow = document.getElementById('newHeaderRow');
-    const addSheetTitle = document.querySelector('.add-sheet-card h2');
 
     // Data View Elements
     const backBtn = document.getElementById('backBtn');
@@ -31,144 +25,100 @@ document.addEventListener('DOMContentLoaded', () => {
     const noResults = document.getElementById('noResults');
 
     // State
+    const MASTER_SHEET_ID = '1kdCAvqNfw7qoxZZ3VDhTKpHIviOOE6ZFQ6L7TjpRraM';
     let allData = []; // Store the full dataset (Array of Arrays now)
     let headers = []; // Store column headers text
-    let savedSheets = JSON.parse(localStorage.getItem('savedSheets')) || [];
-    let editingSheetId = null; // Track if we are editing a sheet
+    let availableSheets = []; // Stores sheets loaded from Master Sheet
 
     // --- Initialization ---
-    renderDashboard();
+    initApp();
 
     // --- Event Listeners ---
-    saveBackendBtn.addEventListener('click', saveSheetConfig);
     backBtn.addEventListener('click', showDashboard);
     fetchBtn.addEventListener('click', fetchData); // Manual refresh
 
     // --- Dashboard Functions ---
 
-    function saveSheetConfig() {
-        const name = newConfigName.value.trim();
-        const id = newSheetId.value.trim();
-        const sheetName = newSheetName.value.trim(); // Optional
-        const headerRow = newHeaderRow.value;
+    async function initApp() {
+        renderLoadingDashboard();
+        await fetchMasterSheet();
+    }
 
-        if (!name || !id) {
-            alert('Config Name and Sheet ID are required.');
-            return;
-        }
+    function renderLoadingDashboard() {
+        savedSheetsList.innerHTML = '<div class="empty-state">Loading Master Sheet configurations...</div>';
+    }
 
-        if (editingSheetId) {
-            // Edit Mode: Update existing
-            const index = savedSheets.findIndex(s => s.id === editingSheetId);
-            if (index !== -1) {
-                savedSheets[index] = {
-                    ...savedSheets[index],
-                    name,
-                    sheetId: id,
-                    sheetPageName: sheetName,
-                    headerRowStr: headerRow
-                };
+    async function fetchMasterSheet() {
+        const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:csv`;
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('Failed to fetch Master Sheet');
+            const csvText = await response.text();
+
+            // Use our helper to parse the master sheet too
+            const rows = parseRawCSV(csvText);
+
+            // Assume Row 1 is headers: sheet_name, sheet_id, sheet_page_name, header_row
+            // We need to map standard columns directly or simple index access
+            if (rows.length < 2) {
+                savedSheetsList.innerHTML = '<div class="empty-state">Master Sheet is empty.</div>';
+                return;
             }
-            editingSheetId = null;
-            saveBackendBtn.textContent = 'Save Sheet';
-            addSheetTitle.textContent = 'Add New Sheet';
-        } else {
-            // Add Mode: Create new
-            const newSheet = {
-                id: Date.now().toString(),
-                name,
-                sheetId: id,
-                sheetPageName: sheetName,
-                headerRowStr: headerRow
-            };
-            savedSheets.push(newSheet);
+
+            // Simple mapper: assuming order: Name, ID, Page, HeaderRow
+            // Or we can find indices by header name for robustness.
+            const headerRow = rows[0].map(h => h.toLowerCase().trim());
+            const colName = headerRow.indexOf('sheet_name');
+            const colId = headerRow.indexOf('sheet_id');
+            const colPage = headerRow.indexOf('sheet_page_name');
+            const colHeaderRow = headerRow.indexOf('header_row');
+
+            if (colName === -1 || colId === -1) {
+                savedSheetsList.innerHTML = '<div class="empty-state">Master Sheet is missing required columns (sheet_name, sheet_id).</div>';
+                return;
+            }
+
+            availableSheets = rows.slice(1).map(row => {
+                // Ensure row has enough columns
+                if (row.length <= colId) return null;
+
+                return {
+                    name: row[colName] || 'Unnamed Sheet',
+                    sheetId: row[colId],
+                    sheetPageName: colPage !== -1 ? row[colPage] : '',
+                    headerRowStr: colHeaderRow !== -1 ? row[colHeaderRow] : '1'
+                };
+            }).filter(s => s !== null && s.sheetId); // Filter empty rows
+
+            renderDashboard();
+
+        } catch (error) {
+            console.error(error);
+            savedSheetsList.innerHTML = `<div class="empty-state" style="color:red">Error loading Master Sheet: ${error.message}</div>`;
         }
-
-        localStorage.setItem('savedSheets', JSON.stringify(savedSheets));
-
-        // Clear inputs
-        clearForm();
-        renderDashboard();
-    }
-
-    function clearForm() {
-        newConfigName.value = '';
-        newSheetId.value = '';
-        newSheetName.value = '';
-        newHeaderRow.value = '1';
-        editingSheetId = null;
-        saveBackendBtn.textContent = 'Save Sheet';
-        addSheetTitle.textContent = 'Add New Sheet';
-    }
-
-    function editSheet(sheet) {
-        editingSheetId = sheet.id;
-        newConfigName.value = sheet.name;
-        newSheetId.value = sheet.sheetId;
-        newSheetName.value = sheet.sheetPageName || '';
-        newHeaderRow.value = sheet.headerRowStr || '1';
-
-        saveBackendBtn.textContent = 'Update Sheet';
-        addSheetTitle.textContent = 'Edit Sheet Configuration';
-
-        document.querySelector('.add-sheet-card').scrollIntoView({ behavior: 'smooth' });
     }
 
     function renderDashboard() {
         savedSheetsList.innerHTML = '';
 
-        if (savedSheets.length === 0) {
-            savedSheetsList.innerHTML = '<div class="empty-state">No saved sheets yet. Add one to get started!</div>';
+        if (availableSheets.length === 0) {
+            savedSheetsList.innerHTML = '<div class="empty-state">No sheets found in Master Sheet.</div>';
             return;
         }
 
-        savedSheets.forEach(sheet => {
+        availableSheets.forEach(sheet => {
             const card = document.createElement('div');
             card.className = 'sheet-card';
-            card.onclick = (e) => {
-                if (e.target.closest('.actions')) return;
-                loadSheet(sheet);
-            };
+            card.onclick = () => loadSheet(sheet);
 
             const info = document.createElement('div');
             info.innerHTML = `<h3>${sheet.name}</h3><p class="sheet-meta">ID: ...${sheet.sheetId.slice(-6)}</p>`;
 
-            const actions = document.createElement('div');
-            actions.className = 'actions';
-
-            const editBtn = document.createElement('button');
-            editBtn.className = 'action-btn edit-btn';
-            editBtn.innerText = '✎';
-            editBtn.title = 'Edit';
-            editBtn.onclick = (e) => {
-                e.stopPropagation();
-                editSheet(sheet);
-            };
-
-            const deleteBtn = document.createElement('button');
-            deleteBtn.className = 'action-btn delete-btn';
-            deleteBtn.innerHTML = '×';
-            deleteBtn.title = 'Delete';
-            deleteBtn.onclick = (e) => {
-                e.stopPropagation();
-                deleteSheet(sheet.id);
-            };
-
-            actions.appendChild(editBtn);
-            actions.appendChild(deleteBtn);
+            // No edit/delete actions for master-sheet driven items
 
             card.appendChild(info);
-            card.appendChild(actions);
             savedSheetsList.appendChild(card);
         });
-    }
-
-    function deleteSheet(id) {
-        if (!confirm('Are you sure you want to delete this configuration?')) return;
-        savedSheets = savedSheets.filter(s => s.id !== id);
-        localStorage.setItem('savedSheets', JSON.stringify(savedSheets));
-        if (editingSheetId === id) clearForm();
-        renderDashboard();
     }
 
     function showDashboard() {
@@ -181,7 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
         dataView.classList.remove('hidden');
 
         viewTitle.textContent = sheet.name;
-        viewSubtitle.textContent = `Sheet: ${sheet.sheetPageName || 'Default'} | Header Row: ${sheet.headerRowStr}`;
+        viewSubtitle.textContent = 'Loading...';
 
         sheetIdInput.value = sheet.sheetId;
         sheetNameInput.value = sheet.sheetPageName || '';
@@ -189,6 +139,51 @@ document.addEventListener('DOMContentLoaded', () => {
 
         fetchData();
     }
+
+    // Helper helper for master sheet parsing (simplified version of robust parser)
+    // Actually we can reuse `parseCSV` logic but `parseCSV` modifies `allData` state.
+    // Let's modify `parseCSV` to be more pure or extract the tokenizer.
+    // I'll extract the tokenizer to `parseRawCSV` below.
+
+    function parseRawCSV(csvText) {
+        const rows = [];
+        let currentRow = [];
+        let currentCell = '';
+        let inQuotes = false;
+
+        const text = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            const nextChar = text[i + 1];
+
+            if (char === '"') {
+                if (inQuotes && nextChar === '"') {
+                    currentCell += '"';
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (char === ',' && !inQuotes) {
+                currentRow.push(currentCell);
+                currentCell = '';
+            } else if (char === '\n' && !inQuotes) {
+                currentRow.push(currentCell);
+                rows.push(currentRow);
+                currentRow = [];
+                currentCell = '';
+            } else {
+                currentCell += char;
+            }
+        }
+        if (currentCell !== '' || currentRow.length > 0) {
+            currentRow.push(currentCell);
+            rows.push(currentRow);
+        }
+        return rows;
+    }
+
+    /* Old saveBackendBtn logic removed */
 
 
     // --- Data Fetching & Logic ---
@@ -236,73 +231,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Robust CSV Tokenizer
     function parseCSV(csvText, headerRowIndex = 1) {
-        const rows = [];
-        let currentRow = [];
-        let currentCell = '';
-        let inQuotes = false;
-
-        // Normalize line endings
-        const text = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-
-        for (let i = 0; i < text.length; i++) {
-            const char = text[i];
-            const nextChar = text[i + 1];
-
-            if (char === '"') {
-                if (inQuotes && nextChar === '"') {
-                    // Escaped quote ("") -> Add single quote to cell
-                    currentCell += '"';
-                    i++; // Skip the 2nd quote
-                } else {
-                    // Toggle quote state
-                    inQuotes = !inQuotes;
-                }
-            } else if (char === ',' && !inQuotes) {
-                // End of cell
-                currentRow.push(currentCell);
-                currentCell = '';
-            } else if (char === '\n' && !inQuotes) {
-                // End of row
-                currentRow.push(currentCell);
-                rows.push(currentRow);
-                currentRow = [];
-                currentCell = '';
-            } else {
-                // Regular character
-                currentCell += char;
-            }
-        }
-
-        // Push last lingering row
-        if (currentCell !== '' || currentRow.length > 0) {
-            currentRow.push(currentCell);
-            rows.push(currentRow);
-        }
+        // Reuse robust tokenizer
+        const rows = parseRawCSV(csvText);
 
         // --- Apply Header Row Logic ---
         const targetIndex = headerRowIndex - 1; // 0-based
 
         if (rows.length <= targetIndex) {
-            // Don't alert here if we are showing the picker, just warn in text
             console.warn('Row index out of bounds');
-            // But we need to return or handle it.
-            // Let's fallback to showing the picker only and no data?
-            // Or just alert.
-            // alert... might be annoying if user is just exploring.
-            // Let's render picker then return.
+            alert('Error: Not enough rows for specified Header Row.');
             return;
         }
 
         // Headers is the row at targetIndex
         headers = rows[targetIndex].map(h => h.trim());
 
-        // Debug/Feedback: Update subtitle to show what we found
-        const previewHeaders = headers.slice(0, 3).join(', ');
-        const rowCount = rows.length;
-        // We can't easily access DOM here cleanly without passing it or global.
-        // But we can `console.log`.
+        // Debug/Feedback
         console.log(`Using Row ${headerRowIndex} as headers. Found:`, headers);
 
         allData = [];
@@ -310,11 +255,8 @@ document.addEventListener('DOMContentLoaded', () => {
         // Data is everything after
         for (let i = targetIndex + 1; i < rows.length; i++) {
             const row = rows[i];
-
             // Validate: check if not empty
             if (row.length > 0 && row.some(cell => cell.trim() !== '')) {
-                // We leave the row array as-is. 
-                // Filter functions will access by index, matching `headers` index.
                 allData.push(row);
             }
         }
